@@ -98,7 +98,11 @@ export default function HeadsPage() {
       const result = await createModelHeadAction(formData)
       if (result?.error) throw new Error(result.error)
 
-      toast.success('Model Head account created successfully!')
+      if (result.emailId) {
+        toast.success('Model Head created. Onboarding email queued.')
+      } else {
+        toast.warning('Model Head created. The onboarding email could not be confirmed.')
+      }
       dispatch({ type: 'CLOSE_ADD' })
       fetchData()
     } catch (err: any) {

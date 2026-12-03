@@ -63,8 +63,8 @@ export async function createModelHeadAction(formData: FormData) {
     console.error('Profile upsert error:', profileError)
   }
 
-  // 3. Send Email via Resend
-  await sendRegistrationEmail({
+  const emailId = await sendRegistrationEmail({
+    accountId: authData.user.id,
     email,
     name: fullName,
     loginId: email,
@@ -72,7 +72,7 @@ export async function createModelHeadAction(formData: FormData) {
     role: 'Model Head'
   })
 
-  return { success: true }
+  return { success: true, emailId }
 }
 
 export async function updateModelHeadAction(id: string, formData: FormData) {

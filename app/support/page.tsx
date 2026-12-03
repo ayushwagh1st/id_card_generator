@@ -7,7 +7,8 @@ export const metadata = {
 }
 
 const contacts = [
-  { name: 'Akshay Shriram ji', role: 'Organizing Executive', phone: '+91 99205 34540' },
+  { name: 'Deepak Yadav Ji', role: 'Co-ordinator', phone: '+91 82868 98777' },
+  { name: 'Akshay Shriram ji', role: 'Operations Lead', phone: '+91 99205 34540' },
   { name: 'Naresh ji', role: 'Operations Lead', phone: '+91 72087 71142' },
   { name: 'Arvind Kanojiya ji', role: 'Credential Supervisor', phone: '+91 90043 21660' },
   { name: 'Ayush Wagh ji', role: 'Technical Lead & Engineering', phone: '+91 96534 79985' },

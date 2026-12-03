@@ -79,7 +79,7 @@ vi.mock('@supabase/supabase-js', async () => {
   return { ...original, createClient: vi.fn(() => client) }
 })
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: vi.fn(async () => ({ success: true })) }))
-vi.mock('@/lib/email', () => ({ sendRegistrationEmail: vi.fn(async () => ({ success: true })) }))
+vi.mock('@/lib/email', () => ({ sendRegistrationEmail: vi.fn(async () => 'test-email-id') }))
 
 // Provide a mock for jsPDF
 const mockSave = vi.fn()

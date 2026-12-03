@@ -1,8 +1,6 @@
 import { Resend } from 'resend';
 import { RegistrationEmail } from '@/components/emails/RegistrationEmail';
 
-const resend = new Resend(process.env.RESEND_API_KEY || 're_123456789');
-
 // Helper for generic exponential backoff retries
 async function withRetry<T>(
   operation: () => Promise<T>,
@@ -28,29 +26,31 @@ async function withRetry<T>(
 }
 
 export async function sendRegistrationEmail({
+  accountId,
   email,
   name,
   loginId,
   loginPass,
   role,
 }: {
+  accountId: string;
   email: string;
   name: string;
   loginId: string;
   loginPass: string;
   role: string;
-}) {
-  try {
-    const websiteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://keidportal.qzz.io/';
-    
-    // In local development without API key, just log it
-    if (!process.env.RESEND_API_KEY) {
-      console.log('RESEND_API_KEY is not set. Mocking email send to:', email);
-      return { success: true, mocked: true };
-    }
+}): Promise<string | null> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    console.error('RESEND_API_KEY is missing. Onboarding email was skipped.');
+    return null;
+  }
 
-    // Wrapped inside withRetry for maximum reliability
-    const result = await withRetry(async () => {
+  const resend = new Resend(apiKey);
+  const websiteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://keidportal.qzz.io/';
+
+  try {
+    return await withRetry(async () => {
       const { data, error } = await resend.emails.send({
         from: 'Bal Pradarshani <onboarding@onboarding.keidportal.qzz.io>',
         to: [email],
@@ -62,17 +62,14 @@ export async function sendRegistrationEmail({
           role,
           name,
         }),
-      });
+      }, { idempotencyKey: `registration-email/${accountId}` });
 
-      if (error) {
-        // Throwing will trigger the retry mechanism
-        throw new Error(error.message);
-      }
-      return data;
-    }, 3, 1000); // 3 retries, starting with 1000ms delay
-
-    return { success: true, data: result };
-  } catch (err: any) {
-    console.error('Exception sending email after retries:', err);
-    return { error: err.message };
-  }}
+      if (error) throw new Error(error.message);
+      if (!data?.id) throw new Error('Resend did not return an email ID.');
+      return data.id;
+    });
+  } catch (error) {
+    console.error('Onboarding email failed:', error);
+    return null;
+  }
+}

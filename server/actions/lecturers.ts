@@ -110,6 +110,7 @@ export async function addLecturerAction(formData: any) {
 
   // Send email to the security personnel
   await sendRegistrationEmail({
+    accountId: userId,
     email: parsed.data.email,
     name: parsed.data.name,
     loginId: parsed.data.email,
