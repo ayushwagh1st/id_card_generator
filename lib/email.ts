@@ -1,5 +1,28 @@
 import { Resend } from 'resend';
+import { createClient } from '@supabase/supabase-js';
 import { RegistrationEmail } from '@/components/emails/RegistrationEmail';
+
+async function createOnboardingLink(accountId: string, email: string, websiteUrl: string) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return undefined;
+
+  try {
+    const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data, error } = await supabase.auth.admin.generateLink({ type: 'magiclink', email });
+    if (error || data.user?.id !== accountId || !data.properties?.hashed_token) {
+      console.warn('Could not generate an onboarding sign-in link.');
+      return undefined;
+    }
+
+    const link = new URL('/auth/onboarding', websiteUrl);
+    link.hash = new URLSearchParams({ token_hash: data.properties.hashed_token }).toString();
+    return link.href;
+  } catch {
+    console.warn('Could not generate an onboarding sign-in link.');
+    return undefined;
+  }
+}
 
 // Helper for generic exponential backoff retries
 async function withRetry<T>(
@@ -50,18 +73,15 @@ export async function sendRegistrationEmail({
   const websiteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://keidportal.qzz.io/';
 
   try {
+    const signInUrl = await createOnboardingLink(accountId, email, websiteUrl);
+    const emailBody = RegistrationEmail({ loginId, loginPass, websiteUrl, signInUrl, role, name });
+
     return await withRetry(async () => {
       const { data, error } = await resend.emails.send({
         from: 'Bal Pradarshani <onboarding@onboarding.keidportal.qzz.io>',
         to: [email],
         subject: 'Welcome to Bal Pradarshani – Your Account is Ready',
-        react: RegistrationEmail({
-          loginId,
-          loginPass,
-          websiteUrl,
-          role,
-          name,
-        }),
+        react: emailBody,
       }, { idempotencyKey: `registration-email/${accountId}` });
 
       if (error) throw new Error(error.message);
