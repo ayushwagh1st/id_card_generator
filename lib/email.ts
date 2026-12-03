@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 import { createClient } from '@supabase/supabase-js';
+import { render } from '@react-email/components';
 import { RegistrationEmail } from '@/components/emails/RegistrationEmail';
 
 async function createOnboardingLink(accountId: string, email: string, websiteUrl: string) {
@@ -74,14 +75,14 @@ export async function sendRegistrationEmail({
 
   try {
     const signInUrl = await createOnboardingLink(accountId, email, websiteUrl);
-    const emailBody = RegistrationEmail({ loginId, loginPass, websiteUrl, signInUrl, role, name });
+    const html = await render(RegistrationEmail({ loginId, loginPass, websiteUrl, signInUrl, role, name }));
 
     return await withRetry(async () => {
       const { data, error } = await resend.emails.send({
         from: 'Bal Pradarshani <onboarding@onboarding.keidportal.qzz.io>',
         to: [email],
         subject: 'Welcome to Bal Pradarshani – Your Account is Ready',
-        react: emailBody,
+        html,
       }, { idempotencyKey: `registration-email/${accountId}` });
 
       if (error) throw new Error(error.message);

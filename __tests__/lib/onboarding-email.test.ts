@@ -1,4 +1,3 @@
-import { render } from '@react-email/components'
 import { afterEach, expect, it, vi } from 'vitest'
 import { sendRegistrationEmail } from '@/lib/email'
 
@@ -27,8 +26,8 @@ it.each(['test-account', 'different-account'])('renders the appropriate login li
   expect(await sendRegistrationEmail(recipient)).toBe('email-id')
   expect(generateLink).toHaveBeenCalledWith({ type: 'magiclink', email: recipient.email })
   const [message, options] = send.mock.calls[0]
-  const html = await render(message.react)
-  const document = new DOMParser().parseFromString(html, 'text/html')
+  expect(message.react).toBeUndefined()
+  const document = new DOMParser().parseFromString(message.html, 'text/html')
   const links = Array.from(document.querySelectorAll('a'), (link) => link.href)
   expect(options.idempotencyKey).toBe('registration-email/test-account')
   expect(links).toContain('https://portal.example.test/login')
