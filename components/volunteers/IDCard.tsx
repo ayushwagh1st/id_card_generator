@@ -1,7 +1,7 @@
 import { QRCodeSVG } from '@/components/ui/qrcode-svg'
 import Image from 'next/image'
 
-interface IDCardProps {
+export interface IDCardProps {
   volunteer: {
     id: string
     snk_id?: string
@@ -17,6 +17,7 @@ interface IDCardProps {
   }
   size?: 'standard' | 'large'
   side?: 'front' | 'back'
+  printReady?: boolean
 }
 
 const CardWrapper = ({ children, width, height }: { children: React.ReactNode, width: string, height: string }) => (
@@ -38,17 +39,9 @@ const CardWrapper = ({ children, width, height }: { children: React.ReactNode, w
   </div>
 )
 
-export function IDCard({ volunteer, size = 'standard', side = 'front' }: IDCardProps) {
+export function IDCard({ volunteer, size = 'standard', side = 'front', printReady = false }: IDCardProps) {
   const displayId = volunteer.snk_id || volunteer.id.substring(0, 8).toUpperCase()
   
-  const qrData = JSON.stringify({
-    id: displayId,
-    name: volunteer.name,
-    model: volunteer.model,
-    role: volunteer.role,
-    mobile: volunteer.mobile
-  })
-
   const dims = size === 'standard' 
     ? { width: '54mm', height: '86mm', photo: { w: '30mm', h: '35mm' }, qr: 64 } 
     : { width: '60mm', height: '95mm', photo: { w: '34mm', h: '40mm' }, qr: 76 }
@@ -92,7 +85,7 @@ export function IDCard({ volunteer, size = 'standard', side = 'front' }: IDCardP
               style={{ width: dims.photo.w, height: dims.photo.h }}
             >
               {volunteer.photoUrl ? (
-                <Image src={volunteer.photoUrl} alt={`${volunteer.name}'s portrait`} width={120} height={150} unoptimized className="w-full h-full object-cover" />
+                <Image src={volunteer.photoUrl} alt={`${volunteer.name}'s portrait`} width={120} height={150} loading={printReady ? 'eager' : 'lazy'} unoptimized className="w-full h-full object-cover" />
               ) : (
                 <span className="text-[8px] font-bold text-gray-300 uppercase tracking-widest">Photo</span>
               )}
@@ -151,7 +144,7 @@ export function IDCard({ volunteer, size = 'standard', side = 'front' }: IDCardP
         className="w-full bg-[#111] text-white flex flex-col justify-center items-center"
         style={{ height: '10%' }}
       >
-        <h4 className="text-[9px] font-bold uppercase tracking-widest">Instructions & Contact</h4>
+        <h4 className="text-[9px] font-bold uppercase tracking-widest" style={{ color: '#fff' }}>Instructions & Contact</h4>
       </div>
 
       <div className="flex-1 w-full px-2.5 py-2 flex flex-col justify-between text-black">

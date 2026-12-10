@@ -8,6 +8,7 @@ import { ZoomIn, ZoomOut, Maximize, Printer } from 'lucide-react'
 import { GlassCard } from '@/components/ui/GlassCard'
 
 interface PrintSettingsProps {
+  disabled?: boolean
   cardSize: 'standard' | 'large'
   printMode: 'duplex' | 'front' | 'back'
   zoom: number
@@ -20,6 +21,7 @@ interface PrintSettingsProps {
 }
 
 export function PrintSettings({
+  disabled = false,
   cardSize,
   printMode,
   zoom,
@@ -40,7 +42,7 @@ export function PrintSettings({
       <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">Print settings</h2><Button variant="ghost" size="sm" className="print-settings-toggle" aria-expanded={expanded} aria-controls="print-settings-fields" onClick={() => setExpanded(value => !value)}>{expanded ? 'Hide' : 'Show'}</Button></div>
       <p className="text-sm text-muted-foreground mt-1 mb-4">Card dimensions, print sides, and preview scale.</p>
 
-      <div id="print-settings-fields" className="print-settings-fields space-y-5" data-expanded={expanded}>
+      <fieldset id="print-settings-fields" className="print-settings-fields space-y-5" data-expanded={expanded} disabled={disabled} aria-label="Print configuration" style={{ border: 0, padding: 0, minWidth: 0 }}>
         <div className="space-y-2">
           <Label htmlFor="print-card-size" className="text-xs font-medium text-muted-foreground">Card size</Label>
           <Select
@@ -88,7 +90,7 @@ export function PrintSettings({
           </Select>
           <p className="text-[11px] text-slate-400 mt-1">
             {printMode === 'duplex'
-              ? 'Standard Long-Edge binding flips automatically mirror the back.'
+              ? 'Choose two-sided printing and Flip on long edge in the print dialog.'
               : 'Single-sided rendering enabled.'}
           </p>
         </div>
@@ -129,11 +131,11 @@ export function PrintSettings({
           <ul className="text-[11px] space-y-1 list-disc pl-4 leading-relaxed">
             <li>Load A4 Heavyweight Cardstock Paper.</li>
             <li>Set printer margins to <strong>None (0px)</strong>.</li>
-            <li>Disable "Headers and Footers" in print dialog.</li>
+            <li>Disable Headers and Footers in the print dialog.</li>
             <li>Print at 100% scale (Do not fit to page).</li>
           </ul>
         </div>
-      </div>
+      </fieldset>
     </GlassCard>
   )
 }

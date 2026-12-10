@@ -1,9 +1,8 @@
 'use client'
 
 import React, { useEffect, useRef, useState, useCallback } from 'react'
-import { Button } from '@/components/ui/button'
-import { Printer, RefreshCw, Layers, ChevronLeft, ChevronRight, Sliders, Sparkles } from 'lucide-react'
-import { IDCard } from '@/components/volunteers/IDCard'
+import { flushSync } from 'react-dom'
+import { Printer, RefreshCw, Layers, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import Link from 'next/link'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -11,27 +10,38 @@ import { getPrintVolunteersAction } from './actions.server'
 import { PrintSettings } from './_components/PrintSettings'
 import { GlassCard } from '@/components/ui/GlassCard'
 import { getPreviewFitZoom } from './_components/preview-fit'
+import { buildPrintSheets, SHEETS_PER_BATCH, type PrintSheet, type PrintVolunteer } from './_components/print-layout'
+import { PrintSheets } from './_components/PrintSheets'
+import { PrintDocument } from './_components/PrintDocument'
+import { waitForPrintAssets } from './_components/print-assets'
+import { LoadError } from '@/components/ui/load-error'
 
-const mirrorPageForBack = (pageVols: any[]) => {
-  const mirrored = []
-  for (let i = 0; i < pageVols.length; i += 3) {
-    const row = pageVols.slice(i, i + 3)
-    while (row.length < 3) row.push(null)
-    mirrored.push(...row.reverse())
+async function loadPrintData() {
+  const savedSelection = localStorage.getItem('print-volunteer-ids:v1')
+  let selectedIds: string[] | null = null
+  if (savedSelection) {
+    const parsed: unknown = JSON.parse(savedSelection)
+    if (!Array.isArray(parsed) || !parsed.every(id => typeof id === 'string' && id.length > 0)) throw new Error('The saved print selection is invalid. Select the volunteers again from the roster.')
+    selectedIds = parsed
   }
-  return mirrored
+  return getPrintVolunteersAction(selectedIds)
 }
 
 export default function PrintCenter() {
   const previewViewportRef = useRef<HTMLDivElement>(null)
   const [fitMode, setFitMode] = useState<'width' | 'page' | null>('width')
-  const [volunteers, setVolunteers] = useState<any[]>([])
+  const [volunteers, setVolunteers] = useState<PrintVolunteer[]>([])
   const [loading, setLoading] = useState(true)
   const [isFiltered, setIsFiltered] = useState(false)
   const [cardSize, setCardSize] = useState<'standard' | 'large'>('standard')
   const [printMode, setPrintMode] = useState<'front' | 'back' | 'duplex'>('duplex')
   const [zoom, setZoom] = useState(100)
   const [currentBatch, setCurrentBatch] = useState(1)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [isPrinting, setIsPrinting] = useState(false)
+  const [printOverride, setPrintOverride] = useState<PrintSheet[] | null>(null)
+  const printDocumentRef = useRef<HTMLDivElement>(null)
+  const printBusy = useRef(false)
 
   useEffect(() => {
     const viewport = previewViewportRef.current
@@ -48,73 +58,57 @@ export default function PrintCenter() {
     return () => observer.disconnect()
   }, [fitMode])
 
-  const SHEETS_PER_BATCH = 20
-
-  const fetchPrintData = useCallback(async () => {
-    setLoading(true)
-    try {
-      const selectedIdsStr = localStorage.getItem('print-volunteer-ids:v1')
-      let selectedIds: string[] | null = null
-      if (selectedIdsStr) {
-        selectedIds = JSON.parse(selectedIdsStr)
-      }
-
-      const { volunteers: fetchedVolunteers, isFiltered: filtered } =
-        await getPrintVolunteersAction(selectedIds)
-
-      setVolunteers(fetchedVolunteers)
+  const fetchPrintData = useCallback(() => loadPrintData()
+    .then(({ volunteers: records, isFiltered: filtered }) => {
+      setVolunteers(records)
       setIsFiltered(filtered)
-    } catch (err: any) {
-      toast.error(err.message || 'Error fetching print records')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+    })
+    .catch(err => setLoadError(err instanceof Error ? err.message : 'Could not load print records. Please try again.'))
+    .finally(() => setLoading(false)), [])
+
+  const reloadPrintData = () => {
+    setLoading(true)
+    setLoadError(null)
+    setPrintOverride(null)
+    void fetchPrintData()
+  }
 
   useEffect(() => {
     fetchPrintData()
   }, [fetchPrintData])
 
-  const componentRef = useRef(null)
+  useEffect(() => {
+    const resetPrintDocument = () => setPrintOverride(null)
+    window.addEventListener('afterprint', resetPrintDocument)
+    return () => window.removeEventListener('afterprint', resetPrintDocument)
+  }, [])
 
-  const handlePrint = () => {
-    window.print()
-  }
-
-  const handlePrintSingleCard = (vol: any) => {
-    const originalVolunteers = [...volunteers]
-    setVolunteers([vol])
-    setTimeout(() => {
-      handlePrint()
-      setTimeout(() => {
-        setVolunteers(originalVolunteers)
-      }, 300)
-    }, 100)
+  const handlePrint = async (single?: PrintVolunteer) => {
+    if (printBusy.current || loading || !volunteers.length || loadError) return
+    printBusy.current = true
+    setIsPrinting(true)
+    try {
+      flushSync(() => setPrintOverride(single ? buildPrintSheets([single], printMode) : null))
+      const root = printDocumentRef.current
+      if (!root) throw new Error('The print document is not ready. Please try again.')
+      await waitForPrintAssets(root)
+      if (!root.isConnected) return
+      window.print()
+    } catch (cause) {
+      setPrintOverride(null)
+      toast.error('Could not prepare the IDs', { description: cause instanceof Error ? cause.message : 'Please refresh the records and try again.' })
+    } finally {
+      printBusy.current = false
+      setIsPrinting(false)
+    }
   }
 
   const clearSelectionFilter = () => {
     localStorage.removeItem('print-volunteer-ids:v1')
-    fetchPrintData()
+    reloadPrintData()
   }
 
-  const CARDS_PER_PAGE = 9
-
-  const volunteerPages = []
-  for (let i = 0; i < volunteers.length; i += CARDS_PER_PAGE) {
-    volunteerPages.push(volunteers.slice(i, i + CARDS_PER_PAGE))
-  }
-
-  const printSheets: { type: 'front' | 'back'; data: any[]; pageNum: number }[] = []
-
-  volunteerPages.forEach((page, index) => {
-    const pageNum = index + 1
-    if (printMode === 'front' || printMode === 'duplex') {
-      printSheets.push({ type: 'front', data: page, pageNum })
-    }
-    if (printMode === 'back' || printMode === 'duplex') {
-      printSheets.push({ type: 'back', data: mirrorPageForBack(page), pageNum })
-    }
-  })
+  const printSheets = buildPrintSheets(volunteers, printMode)
 
   const totalBatches = Math.ceil(printSheets.length / SHEETS_PER_BATCH)
   const safeCurrentBatch = Math.min(currentBatch, totalBatches || 1)
@@ -147,8 +141,9 @@ export default function PrintCenter() {
             {totalBatches > 1 && (
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl glass-pill">
                 <button
-                  onClick={() => setCurrentBatch((b: any) => Math.max(1, b - 1))}
-                  disabled={safeCurrentBatch === 1}
+                  onClick={() => setCurrentBatch(b => Math.max(1, b - 1))}
+                  disabled={isPrinting || safeCurrentBatch === 1}
+                  aria-label="Previous print batch"
                   className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -157,8 +152,9 @@ export default function PrintCenter() {
                   Batch {safeCurrentBatch} / {totalBatches}
                 </span>
                 <button
-                  onClick={() => setCurrentBatch((b: any) => Math.min(totalBatches, b + 1))}
-                  disabled={safeCurrentBatch === totalBatches}
+                  onClick={() => setCurrentBatch(b => Math.min(totalBatches, b + 1))}
+                  disabled={isPrinting || safeCurrentBatch === totalBatches}
+                  aria-label="Next print batch"
                   className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -169,6 +165,7 @@ export default function PrintCenter() {
             {isFiltered && (
               <button
                 onClick={clearSelectionFilter}
+                disabled={isPrinting || loading}
                 className="px-4 py-2 rounded-2xl glass-pill text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-2 hover:border-blue-500/40"
               >
                 <RefreshCw className="h-3.5 h-3.5" />
@@ -177,20 +174,23 @@ export default function PrintCenter() {
             )}
 
             <button
-              onClick={handlePrint}
-              disabled={loading || volunteers.length === 0}
+              onClick={() => { void handlePrint() }}
+              disabled={isPrinting || loading || !!loadError || volunteers.length === 0}
+              aria-busy={isPrinting}
               className="px-5 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs sm:text-sm shadow-lg shadow-blue-500/25 flex items-center gap-2 disabled:opacity-50"
             >
-              <Printer className="h-4 w-4" />
-              Print Batch {totalBatches > 1 ? safeCurrentBatch : ''}
+              {isPrinting ? <Loader2 className="h-4 w-4 operation-spinner" aria-hidden="true" /> : <Printer className="h-4 w-4" aria-hidden="true" />}
+              {isPrinting ? 'Preparing print…' : `Print Batch${totalBatches > 1 ? ` ${safeCurrentBatch}` : ''}`}
             </button>
           </div>
         </div>
       </GlassCard>
+      {loadError && <LoadError message={loadError} onRetry={reloadPrintData} retrying={loading} />}
 
       {/* Grid: Print Settings + Interactive Live Preview */}
       <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
         <PrintSettings
+          disabled={isPrinting}
           cardSize={cardSize}
           printMode={printMode}
           zoom={zoom}
@@ -235,88 +235,15 @@ export default function PrintCenter() {
               </div>
             ) : (
               <div className="print-preview-scaled-frame" style={{ width: `${210 * zoom / 100}mm`, height: `${312 * currentPrintSheets.length * zoom / 100}mm` }}>
-              <div style={{ width: '210mm', transform: `scale(${zoom / 100})`, transformOrigin: 'top left' }}>
-                <div ref={componentRef} className="print-engine-container">
-                  {currentPrintSheets.map((sheet, idx) => (
-                    <div
-                      key={`sheet-${sheet.pageNum}-${sheet.type}`}
-                      className="bg-white shadow-2xl mx-auto mb-8 print:shadow-none print:mb-0 relative"
-                      style={{
-                        width: '210mm',
-                        height: '297mm',
-                        padding: '5mm',
-                        boxSizing: 'border-box',
-                        pageBreakAfter: 'always',
-                        pageBreakInside: 'avoid',
-                      }}
-                    >
-                      <div className="grid grid-cols-3 gap-[2px] justify-items-center content-start h-full">
-                        {sheet.data.map((vol, vIdx) => (
-                          <div
-                            key={vol ? vol.id : `empty-${vIdx}`}
-                            className="inline-block print:break-inside-avoid relative group"
-                          >
-                            {vol ? (
-                              <>
-                                <IDCard volunteer={vol} size={cardSize} side={sheet.type} />
-                                <div className="print-card-actions absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center print:hidden rounded-lg z-50">
-                                  <button
-                                    onClick={() => handlePrintSingleCard(vol)}
-                                    className="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold shadow-md flex items-center gap-1.5 hover:bg-blue-500"
-                                  >
-                                    <Printer className="w-3.5 h-3.5" />
-                                    Print Single Card
-                                  </button>
-                                </div>
-                              </>
-                            ) : (
-                              <div
-                                style={{
-                                  width: cardSize === 'standard' ? '54mm' : '60mm',
-                                  height: cardSize === 'standard' ? '86mm' : '95mm',
-                                }}
-                              />
-                            )}
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="absolute -bottom-6 left-0 text-slate-500 text-[11px] font-mono print:hidden">
-                        Page {idx + 1} • {sheet.type.toUpperCase()} (Sheet {sheet.pageNum})
-                      </div>
-                    </div>
-                  ))}
-
-                  <style
-                    dangerouslySetInnerHTML={{
-                      __html: `
-                    @media print {
-                      @page {
-                        size: A4 portrait;
-                        margin: 0 !important;
-                      }
-                      body {
-                        background: white !important;
-                        -webkit-print-color-adjust: exact;
-                        print-color-adjust: exact;
-                        margin: 0 !important;
-                        padding: 0 !important;
-                      }
-                      .print-engine-container {
-                        margin: 0 !important;
-                        padding: 0 !important;
-                      }
-                    }
-                  `,
-                    }}
-                  />
-                </div>
+              <div className="id-print-preview" style={{ width: '210mm', transform: `scale(${zoom / 100})`, transformOrigin: 'top left' }}>
+                <PrintSheets sheets={currentPrintSheets} cardSize={cardSize} onPrintSingle={volunteer => { void handlePrint(volunteer) }} disabled={isPrinting} />
               </div>
               </div>
             )}
           </div>
         </div>
       </div>
+      <PrintDocument sheets={loading || loadError ? [] : printOverride || currentPrintSheets} cardSize={cardSize} rootRef={printDocumentRef} />
     </div>
   )
 }
