@@ -36,8 +36,12 @@ it('protects birth dates while preserving scoped registration and staff badge ve
                ('other', 'Other volunteer', '${otherModelId}', 'Pending');
     `)
     await db.exec(readFileSync('supabase/migrations/20261223195105_add_volunteer_birth_date_and_languages.sql', 'utf8'))
+    await db.exec(readFileSync('supabase/migrations/20261224063531_preserve_public_health_check.sql', 'utf8'))
 
     await db.exec('SET ROLE anon')
+    await expect(db.query('SELECT id FROM public.models ORDER BY id LIMIT 1')).resolves.toMatchObject({ rows: [{ id: ownModelId }] })
+    await expect(db.query('SELECT head_id FROM public.models')).rejects.toMatchObject({ code: '42501' })
+    await expect(db.query("UPDATE public.models SET name = 'changed'")).rejects.toMatchObject({ code: '42501' })
     await expect(db.query('SELECT date_of_birth FROM public.volunteers')).rejects.toMatchObject({ code: '42501' })
     await expect(db.query("SELECT public.verify_volunteer('own-approved')")).rejects.toMatchObject({ code: '42501' })
 
