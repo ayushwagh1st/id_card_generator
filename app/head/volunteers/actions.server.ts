@@ -1,8 +1,10 @@
 'use server'
 
 import { createClient, checkAuth } from '@/lib/supabase/server'
+import { bulkImportVolunteerSchema, newVolunteerSchema, volunteerSchema } from '@/lib/validations'
 
 export async function getHeadVolunteersDataAction() {
+  await checkAuth()
   const supabase = await createClient()
 
   let profileId = ''
@@ -66,26 +68,35 @@ export async function getHeadVolunteersDataAction() {
 
 export async function createVolunteerAction(payload: any) {
   await checkAuth()
+  const parsed = newVolunteerSchema.safeParse(payload)
+  if (!parsed.success) return { error: parsed.error.issues[0].message }
+
   const supabase = await createClient()
-  const { data, error } = await supabase.from('volunteers').insert(payload).select().single()
+  const { data, error } = await supabase.from('volunteers').insert(parsed.data).select().single()
   if (error) throw new Error(error.message)
   return { data }
 }
 
 export async function updateVolunteerAction(id: string, payload: any) {
   await checkAuth()
+  const parsed = volunteerSchema.partial().safeParse(payload)
+  if (!parsed.success) return { error: parsed.error.issues[0].message }
+
   const supabase = await createClient()
-  const { data, error } = await supabase.from('volunteers').update(payload).eq('id', id).select().single()
+  const { data, error } = await supabase.from('volunteers').update(parsed.data).eq('id', id).select().single()
   if (error) throw new Error(error.message)
   return { data }
 }
 
-export async function bulkImportVolunteersAction(records: any[]) {
+export async function bulkImportVolunteersAction(records: unknown[]) {
   await checkAuth()
+  const parsed = bulkImportVolunteerSchema.safeParse(records)
+  if (!parsed.success) return { error: parsed.error.issues[0].message }
+
   const supabase = await createClient()
-  const { data, error } = await supabase.from('volunteers').insert(records)
-  if (error) throw new Error(error.message)
-  return { data }
+  const { error } = await supabase.from('volunteers').insert(parsed.data.map(record => ({ ...record, status: 'Pending' })))
+  if (error) return { error: 'Could not import volunteers into your supervised models.' }
+  return { count: parsed.data.length, duplicates: 0 }
 }
 
 export async function uploadVolunteerPhotoAction(formData: FormData) {

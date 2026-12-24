@@ -24,6 +24,8 @@ import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { ExportMenu } from '@/components/ui/export-menu'
 import { VolunteerSummaryCard } from '@/components/volunteers/VolunteerSummaryCard'
+import { VolunteerRegistrationFields } from '@/components/volunteers/VolunteerRegistrationFields'
+import type { VolunteerLanguage } from '@/lib/volunteer-registration'
 import { exportToPDF } from '@/lib/pdf'
 import { GlassCard } from '@/components/ui/GlassCard'
 import { getHeadVolunteersDataAction, createVolunteerAction, updateVolunteerAction, bulkImportVolunteersAction, uploadVolunteerPhotoAction } from './actions.server'
@@ -31,7 +33,8 @@ import { getHeadVolunteersDataAction, createVolunteerAction, updateVolunteerActi
 type State = {
   volunteers: any[]; myModels: any[]; loading: boolean; searchTerm: string;
   filterModel: string; filterStatus: string; isAddOpen: boolean; isEditOpen: boolean;
-  currentVolunteer: any; fullName: string; mobileNumber: string; gender: string; age: string;
+  currentVolunteer: any; fullName: string; mobileNumber: string; gender: string;
+  birthDate: string; languages: VolunteerLanguage[];
   emergencyContact: string; address: string; modelId: string; role: string; branch: string;
   remarks: string; photoUrl: string; accommodation: boolean; uploadingPhoto: boolean;
   cropDialogOpen: boolean; cropImageSrc: string; cropOriginalFile: File | null;
@@ -40,7 +43,7 @@ type State = {
 const initialState: State = {
   volunteers: [], myModels: [], loading: true, searchTerm: '',
   filterModel: 'all', filterStatus: 'all', isAddOpen: false, isEditOpen: false,
-  currentVolunteer: null, fullName: '', mobileNumber: '', gender: 'Male', age: '',
+  currentVolunteer: null, fullName: '', mobileNumber: '', gender: 'Male', birthDate: '', languages: [],
   emergencyContact: '', address: '', modelId: '', role: 'Volunteer', branch: '',
   remarks: '', photoUrl: '', accommodation: false, uploadingPhoto: false,
   cropDialogOpen: false, cropImageSrc: '', cropOriginalFile: null
@@ -51,8 +54,8 @@ function reducer(state: State, action: any): State {
     case 'SET_DATA': return { ...state, volunteers: action.payload.volunteers, myModels: action.payload.models, modelId: action.payload.models[0]?.id || '', loading: false }
     case 'SET_LOADING': return { ...state, loading: action.payload }
     case 'SET_STATE': return { ...state, [action.field]: action.payload }
-    case 'RESET_FORM': return { ...state, fullName: '', mobileNumber: '', age: '', emergencyContact: '', address: '', remarks: '', photoUrl: '', branch: '', role: 'Volunteer', accommodation: false, modelId: state.myModels[0]?.id || '' }
-    case 'OPEN_EDIT': return { ...state, currentVolunteer: action.payload, fullName: action.payload.full_name, mobileNumber: action.payload.mobile_number, gender: action.payload.gender || 'Male', age: action.payload.age ? action.payload.age.toString() : '', emergencyContact: action.payload.emergency_contact || '', address: action.payload.address || '', modelId: action.payload.model_id, role: action.payload.role || 'Volunteer', branch: action.payload.branch || '', accommodation: action.payload.accommodation || false, remarks: action.payload.remarks || '', photoUrl: action.payload.photo_url || '', isEditOpen: true }
+    case 'RESET_FORM': return { ...state, fullName: '', mobileNumber: '', birthDate: '', languages: [], emergencyContact: '', address: '', remarks: '', photoUrl: '', branch: '', role: 'Volunteer', accommodation: false, modelId: state.myModels[0]?.id || '' }
+    case 'OPEN_EDIT': return { ...state, currentVolunteer: action.payload, fullName: action.payload.full_name, mobileNumber: action.payload.mobile_number, gender: action.payload.gender || 'Male', birthDate: action.payload.date_of_birth ?? '', languages: action.payload.languages_spoken ?? [], emergencyContact: action.payload.emergency_contact || '', address: action.payload.address || '', modelId: action.payload.model_id, role: action.payload.role || 'Volunteer', branch: action.payload.branch || '', accommodation: action.payload.accommodation || false, remarks: action.payload.remarks || '', photoUrl: action.payload.photo_url || '', isEditOpen: true }
     default: return state
   }
 }
@@ -88,7 +91,8 @@ export default function HeadVolunteersPage() {
         full_name: state.fullName,
         mobile_number: state.mobileNumber,
         gender: state.gender,
-        age: state.age ? parseInt(state.age) : null,
+        date_of_birth: state.birthDate,
+        languages_spoken: state.languages,
         emergency_contact: state.emergencyContact,
         address: state.address,
         model_id: state.modelId,
@@ -132,7 +136,8 @@ export default function HeadVolunteersPage() {
         full_name: state.fullName,
         mobile_number: state.mobileNumber,
         gender: state.gender,
-        age: state.age ? parseInt(state.age) : null,
+        date_of_birth: state.birthDate || null,
+        languages_spoken: state.languages,
         emergency_contact: state.emergencyContact,
         address: state.address,
         model_id: state.modelId,
@@ -223,62 +228,6 @@ export default function HeadVolunteersPage() {
       toast.error(err.message || 'Photo upload failed')
     } finally {
       dispatch({ type: 'SET_STATE', field: 'uploadingPhoto', payload: false })
-    }
-  }
-
-  // CSV Import Callback
-  const handleCSVUploadSuccess = async (data: any[]) => {
-    dispatch({ type: 'SET_LOADING', payload: true })
-    try {
-      if (state.myModels.length === 0) {
-        return toast.error('You are not assigned to supervise any models yet. Upload blocked.')
-      }
-
-      // Map models name to IDs
-      const modelMap: Record<string, string> = {}
-      state.myModels.forEach((m: any) => {
-        modelMap[m.name.toLowerCase()] = m.id
-      })
-
-      const recordsToInsert: any[] = []
-      const invalidRows: string[] = []
-
-      data.forEach((row, idx) => {
-        const rowModelName = row['Model Name'] || row['Model'] || ''
-        const matchedModelId = modelMap[rowModelName.toLowerCase()]
-
-        if (rowModelName && !matchedModelId) {
-          invalidRows.push(`Row ${idx + 2}: Model "${rowModelName}" is not supervised by you.`)
-        } else {
-          recordsToInsert.push({
-            full_name: row['Full Name'] || '',
-            mobile_number: row['Mobile Number'] || row['Mobile'] || '',
-            gender: row['Gender'] || 'Male',
-            age: row['Age'] ? parseInt(row['Age']) : null,
-            emergency_contact: row['Emergency Contact'] || row['Emergency'] || '',
-            address: row['Address'] || '',
-            role: row['Role'] || 'Volunteer',
-            branch: row['Branch'] || '',
-            status: 'Pending',
-            model_id: matchedModelId || state.myModels[0].id // default to first supervised model
-          })
-        }
-      })
-
-      if (invalidRows.length > 0) {
-        invalidRows.forEach(err => toast.error(err))
-        throw new Error('Some rows contain models outside your authority.')
-      }
-
-      const res: any = await bulkImportVolunteersAction(recordsToInsert)
-      if (res?.error) throw new Error(res.error)
-
-      toast.success(`Successfully imported ${recordsToInsert.length} volunteers into database!`)
-      fetchData()
-    } catch (err: any) {
-      toast.error(err.message || 'Database bulk insert failed')
-    } finally {
-      dispatch({ type: 'SET_LOADING', payload: false })
     }
   }
 
@@ -390,7 +339,7 @@ export default function HeadVolunteersPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-1">
                           <Label htmlFor="team-gender" className="text-[11px] font-bold text-muted-foreground uppercase">Gender *</Label>
                           <Select value={state.gender} onValueChange={(val) => dispatch({ type: 'SET_STATE', field: 'gender', payload: val || 'Male' })} required>
@@ -401,10 +350,6 @@ export default function HeadVolunteersPage() {
                               <SelectItem value="Other">Other</SelectItem>
                             </SelectContent>
                           </Select>
-                        </div>
-                        <div className="space-y-1">
-                          <Label htmlFor="team-age" className="text-[11px] font-bold text-muted-foreground uppercase">Age *</Label>
-                          <Input id="team-age" type="number" value={state.age} onChange={e => dispatch({ type: 'SET_STATE', field: 'age', payload: e.target.value })} required />
                         </div>
                         <div className="space-y-1">
                           <Label htmlFor="team-role" className="text-[11px] font-bold text-muted-foreground uppercase">Seva/Role</Label>
@@ -419,6 +364,13 @@ export default function HeadVolunteersPage() {
                         </div>
                       </div>
 
+                      <VolunteerRegistrationFields
+                        birthDate={state.birthDate}
+                        languages={state.languages}
+                        onBirthDateChange={value => dispatch({ type: 'SET_STATE', field: 'birthDate', payload: value })}
+                        onLanguagesChange={value => dispatch({ type: 'SET_STATE', field: 'languages', payload: value })}
+                        birthDateRequired
+                      />
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-1">
                           <Label htmlFor="team-branch" className="text-[11px] font-bold text-muted-foreground uppercase">Branch</Label>
@@ -506,7 +458,7 @@ export default function HeadVolunteersPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-1">
                       <Label htmlFor="edit-team-gender" className="text-[11px] font-bold text-muted-foreground uppercase">Gender *</Label>
                       <Select value={state.gender} onValueChange={(val) => dispatch({ type: 'SET_STATE', field: 'gender', payload: val || 'Male' })} disabled={state.currentVolunteer?.status === 'Approved'} required>
@@ -517,10 +469,6 @@ export default function HeadVolunteersPage() {
                           <SelectItem value="Other">Other</SelectItem>
                         </SelectContent>
                       </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <Label htmlFor="edit-team-age" className="text-[11px] font-bold text-muted-foreground uppercase">Age *</Label>
-                      <Input id="edit-team-age" type="number" value={state.age} onChange={e => dispatch({ type: 'SET_STATE', field: 'age', payload: e.target.value })} disabled={state.currentVolunteer?.status === 'Approved'} required />
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="edit-team-role" className="text-[11px] font-bold text-muted-foreground uppercase">Seva/Role</Label>
@@ -535,6 +483,13 @@ export default function HeadVolunteersPage() {
                     </div>
                   </div>
 
+                  <VolunteerRegistrationFields
+                    birthDate={state.birthDate}
+                    languages={state.languages}
+                    onBirthDateChange={value => dispatch({ type: 'SET_STATE', field: 'birthDate', payload: value })}
+                    onLanguagesChange={value => dispatch({ type: 'SET_STATE', field: 'languages', payload: value })}
+                    disabled={state.currentVolunteer?.status === 'Approved'}
+                  />
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-1">
                       <Label htmlFor="edit-team-branch" className="text-[11px] font-bold text-muted-foreground uppercase">Branch</Label>
@@ -742,7 +697,9 @@ export default function HeadVolunteersPage() {
               <CardContent className="pt-8">
                 <div className="bg-muted/30 rounded-xl p-6 border border-dashed border-primary/20">
                   <CSVUpload
-                    onUploadSuccess={handleCSVUploadSuccess}
+                    supervisedModels={state.myModels}
+                    importVolunteers={bulkImportVolunteersAction}
+                    onUploadSuccess={fetchData}
                   />
                 </div>
 

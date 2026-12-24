@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient, checkAuth } from '@/lib/supabase/server'
+import { getEventDate, getVolunteerAge } from '@/lib/volunteer-registration'
 
 export async function getVolunteerReportData() {
   await checkAuth();
@@ -36,7 +37,11 @@ export async function getVolunteerReportData() {
   const pending = enrichedVolunteers.filter(v => v.status === 'Pending').length
   const assigned = enrichedVolunteers.filter(v => v.model_id).length
   const accommodation = enrichedVolunteers.filter(v => v.accommodation === true || String(v.accommodation).toLowerCase() === 'yes').length
-  const under18 = enrichedVolunteers.filter(v => v.age && v.age < 18).length
+  const today = getEventDate()
+  const under18 = (volunteers || []).filter(volunteer => {
+    const age = getVolunteerAge(volunteer, today)
+    return age !== null && age < 18
+  }).length
 
   return {
     data: enrichedVolunteers,

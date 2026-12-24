@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
+import { getEventDate, getVolunteerAge } from '@/lib/volunteer-registration'
 
 const CSV_HEADERS = [
   'SNK ID', 'Full Name', 'Mobile Number', 'Gender', 'Age', 
@@ -57,6 +58,7 @@ export async function GET(request: Request) {
         mobile_number,
         gender,
         age,
+        date_of_birth,
         address,
         models:model_id (name),
         branch,
@@ -111,6 +113,7 @@ export async function GET(request: Request) {
     // Build CSV
     
     
+    const today = getEventDate()
     const rows = data.map(v => {
       const modelObj = Array.isArray(v.models) ? v.models[0] : v.models
       const modelName = (modelObj as any)?.name || 'Unassigned'
@@ -121,7 +124,7 @@ export async function GET(request: Request) {
         `"${(v.full_name || '').replace(/"/g, '""')}"`,
         `"${v.mobile_number || ''}"`,
         `"${v.gender || ''}"`,
-        `"${v.age || ''}"`,
+        `"${getVolunteerAge(v, today) ?? ''}"`,
         `"${(v.address || '').replace(/"/g, '""')}"`,
         `"${modelName}"`,
         `"${(v.branch || '').replace(/"/g, '""')}"`,

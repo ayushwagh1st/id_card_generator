@@ -1,7 +1,6 @@
 'use client'
 
 import React, { useState } from 'react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { UploadCloud, CheckCircle2, AlertCircle, Download, Loader2, FileSpreadsheet } from 'lucide-react'
@@ -9,6 +8,20 @@ import { toast } from 'sonner'
 import { bulkImportVolunteersAction } from '@/server/actions/volunteers'
 import { getModelsDataAction } from '@/app/admin/models/actions.server'
 import { GlassCard } from '@/components/ui/GlassCard'
+import { bulkImportVolunteerSchema } from '@/lib/validations'
+import { volunteerLanguages } from '@/lib/volunteer-registration'
+import type { z } from 'zod'
+
+type VolunteerImport = z.output<typeof bulkImportVolunteerSchema>[number]
+type PreviewRow = VolunteerImport & { original_model_name: string }
+type ImportResult = { error?: string; count?: number; duplicates?: number }
+type ImportModel = { id: string; name: string }
+
+interface CSVUploadProps {
+  onUploadSuccess?: () => void
+  supervisedModels?: ImportModel[]
+  importVolunteers?: (rows: VolunteerImport[]) => Promise<ImportResult>
+}
 
 function parseCSV(text: string): Record<string, string>[] {
   const lines = text.split(/\r?\n/).filter(line => line.trim().length > 0)
@@ -36,8 +49,8 @@ function parseCSV(text: string): Record<string, string>[] {
 }
 
 const downloadTemplate = () => {
-  const headers = "Full Name,Mobile Number,Gender,Age,Model Name,Emergency Contact,Designation,Team,Address,Remarks"
-  const sample = "John Doe,9876543210,Male,25,Main Stage,+91 1234567890,Usher,Alpha,123 Street,"
+  const headers = "Full Name,Mobile Number,Gender,Date of Birth,Languages Spoken,Model Name,Emergency Contact,Designation,Team,Address,Remarks"
+  const sample = "John Doe,9876543210,Male,2000-05-20,Hindi; Marathi,Main Stage,+91 1234567890,Usher,Alpha,123 Street,"
   const csvContent = `${headers}\n${sample}`
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
   const link = document.createElement('a')
@@ -49,20 +62,18 @@ const downloadTemplate = () => {
   document.body.removeChild(link)
 }
 
-export function CSVUpload({ onUploadSuccess }: { onUploadSuccess?: (data: any[]) => void }) {
+export function CSVUpload({ onUploadSuccess, supervisedModels, importVolunteers = bulkImportVolunteersAction }: CSVUploadProps) {
   const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [parsedData, setParsedData] = useState<any[]>([])
-  const [validationResults, setValidationResults] = useState<{ valid: any[]; invalid: any[]; errors: string[] } | null>(null)
+  const [validationResults, setValidationResults] = useState<{ valid: PreviewRow[]; errors: string[] } | null>(null)
   const [importing, setImporting] = useState(false)
-  const [results, setResults] = useState<any>(null)
+  const [results, setResults] = useState<ImportResult | null>(null)
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       setFile(e.target.files[0])
       setError(null)
       setResults(null)
-      setParsedData([])
       setValidationResults(null)
     }
   }
@@ -73,48 +84,59 @@ export function CSVUpload({ onUploadSuccess }: { onUploadSuccess?: (data: any[])
     try {
       const text = await file.text()
       const data = parseCSV(text)
-      const valid: any[] = []
-      const invalid: any[] = []
+      const valid: PreviewRow[] = []
       const errors: string[] = []
       
-      const modelsData = await getModelsDataAction()
-      const modelMap: Record<string, string> = {}
-      if (modelsData) {
-        modelsData.forEach((m: any) => {
-          modelMap[m.name.toLowerCase()] = m.id
-        })
+      if (supervisedModels?.length === 0) {
+        setError('You need a supervised model before importing volunteers.')
+        return
       }
+      const modelsData: ImportModel[] | null = supervisedModels ?? await getModelsDataAction()
+      const modelMap = new Map((modelsData ?? []).map(model => [model.name.toLowerCase(), model.id]))
 
       data.forEach((row, index) => {
         const name = row['Full Name']?.trim()
         const mobile = (row['Mobile Number'] || row['Mobile'])?.trim()
         
         if (!name || !mobile) {
-          invalid.push(row)
           errors.push(`Row ${index + 2}: Missing required fields (Full Name or Mobile Number)`)
-        } else {
-          const rowModelName = (row['Model Name'] || row['Model'] || '').trim()
-          const matchedModelId = modelMap[rowModelName.toLowerCase()] || null
-
-          valid.push({
-            full_name: name,
-            mobile_number: mobile,
-            gender: row['Gender'] || 'Male',
-            age: row['Age'] ? parseInt(row['Age']) : null,
-            emergency_contact: row['Emergency Contact'] || row['Emergency'] || '',
-            address: row['Address'] || '',
-            role: row['Role'] || row['Designation'] || 'Volunteer',
-            model_id: matchedModelId,
-            original_model_name: rowModelName,
-            status: 'Approved',
-            accommodation: (row['Accommodation'] || '').toLowerCase() === 'yes' || (row['Accommodation'] || '').toLowerCase() === 'true',
-            branch: row['Branch'] || row['City'] || 'General'
-          })
+          return
         }
+        const rowModelName = row['Model Name'] || row['Model'] || ''
+        const matchedModelId = modelMap.get(rowModelName.toLowerCase())
+        if (supervisedModels && rowModelName && !matchedModelId) {
+          errors.push(`Row ${index + 2}: Model "${rowModelName}" is outside your supervised models.`)
+          return
+        }
+
+        const birthDate = row['Date of Birth'] || null
+        const languages = (row['Languages Spoken'] || '').split(/[;,]/)
+          .map(language => language.trim().toLowerCase())
+          .filter(Boolean)
+          .map(language => volunteerLanguages.find(option => option.toLowerCase() === language) ?? language)
+        const parsed = bulkImportVolunteerSchema.element.safeParse({
+          full_name: name,
+          mobile_number: mobile,
+          gender: row['Gender'] || 'Male',
+          age: !birthDate && row['Age'] ? Number(row['Age']) : null,
+          date_of_birth: birthDate,
+          languages_spoken: languages,
+          emergency_contact: row['Emergency Contact'] || row['Emergency'] || '',
+          address: row['Address'] || '',
+          role: row['Role'] || row['Designation'] || 'Volunteer',
+          model_id: matchedModelId ?? supervisedModels?.[0]?.id ?? null,
+          status: supervisedModels ? 'Pending' : 'Approved',
+          accommodation: ['yes', 'true'].includes((row['Accommodation'] || '').toLowerCase()),
+          branch: row['Branch'] || row['City'] || 'General',
+        })
+        if (!parsed.success) {
+          errors.push(`Row ${index + 2}: ${parsed.error.issues[0].message}`)
+          return
+        }
+        valid.push({ ...parsed.data, original_model_name: rowModelName || supervisedModels?.[0]?.name || '' })
       })
 
-      setParsedData(valid)
-      setValidationResults({ valid, invalid, errors })
+      setValidationResults({ valid, errors })
     } catch (err: any) {
       setError(`CSV Parsing Failed: ${err.message}`)
     }
@@ -125,14 +147,14 @@ export function CSVUpload({ onUploadSuccess }: { onUploadSuccess?: (data: any[])
     setImporting(true)
     
     try {
-      const res = await bulkImportVolunteersAction(validationResults.valid)
+      const res = await importVolunteers(validationResults.valid)
       if (res.error) {
         toast.error(res.error)
       } else {
-        setResults(res)
-        const importedCount = (res as any).count ?? (res as any).successful ?? validationResults.valid.length
+        const importedCount = res.count ?? validationResults.valid.length
+        setResults({ ...res, count: importedCount })
         toast.success('Roster import complete', { description: `${importedCount} volunteer ${importedCount === 1 ? 'profile was' : 'profiles were'} imported. Review the results below.` })
-        if (onUploadSuccess) onUploadSuccess(validationResults.valid)
+        onUploadSuccess?.()
       }
     } catch (err: any) {
       toast.error(err.message || 'Bulk import failed')
@@ -153,7 +175,7 @@ export function CSVUpload({ onUploadSuccess }: { onUploadSuccess?: (data: any[])
             Bulk Import Volunteer Records
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Upload CSV datasets to batch register volunteers and allocate model assignments.
+            Enter birth dates as YYYY-MM-DD and separate languages with semicolons.
           </p>
         </div>
         <Button variant="outline" onClick={downloadTemplate} className="gap-2 shrink-0">
@@ -204,9 +226,9 @@ export function CSVUpload({ onUploadSuccess }: { onUploadSuccess?: (data: any[])
                 <CheckCircle2 className="w-4 h-4" />
                 {validationResults.valid.length} Valid Records Ready
               </div>
-              {validationResults.invalid.length > 0 && (
+              {validationResults.errors.length > 0 && (
                 <div className="px-3 py-1 bg-rose-500/10 text-rose-500 rounded-full border border-rose-500/20 font-medium">
-                  {validationResults.invalid.length} Invalid Records
+                  {validationResults.errors.length} Invalid Records
                 </div>
               )}
             </div>
@@ -223,7 +245,7 @@ export function CSVUpload({ onUploadSuccess }: { onUploadSuccess?: (data: any[])
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {validationResults.valid.slice(0, 50).map((row: any) => (
+                {validationResults.valid.slice(0, 50).map(row => (
                   <TableRow key={`${row.full_name}-${row.mobile_number}`}>
                     <TableCell className="font-semibold">{row.full_name}</TableCell>
                     <TableCell className="text-slate-500">{row.mobile_number}</TableCell>
@@ -255,9 +277,9 @@ export function CSVUpload({ onUploadSuccess }: { onUploadSuccess?: (data: any[])
             <div className="flex gap-4 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
               <div className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4" />
-                {results.successful} Inserted
+                {results.count} Inserted
               </div>
-              {results.duplicates > 0 && (
+              {!!results.duplicates && (
                 <div className="flex items-center gap-1.5 text-amber-500">
                   <AlertCircle className="h-4 w-4" />
                   {results.duplicates} Skipped (Duplicates)

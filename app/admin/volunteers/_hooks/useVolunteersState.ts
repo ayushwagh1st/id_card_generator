@@ -4,6 +4,7 @@ import { readVolunteerQuery, updateVolunteerQuery } from './volunteer-query'
 import { toast } from 'sonner'
 import { exportToPDF } from '@/lib/pdf'
 import { compressImage } from '@/lib/image'
+import type { VolunteerLanguage } from '@/lib/volunteer-registration'
 
 // Server Actions
 import {
@@ -32,7 +33,8 @@ export type State = {
   fullName: string
   mobileNumber: string
   gender: string
-  age: string
+  birthDate: string
+  languages: VolunteerLanguage[]
   emergencyContact: string
   address: string
   modelId: string
@@ -62,7 +64,8 @@ const initialState: State = {
   fullName: '',
   mobileNumber: '',
   gender: 'Male',
-  age: '',
+  birthDate: '',
+  languages: [],
   emergencyContact: '',
   address: '',
   modelId: 'none',
@@ -90,7 +93,8 @@ function reducer(state: State, action: any): State {
         fullName: '',
         mobileNumber: '',
         gender: 'Male',
-        age: '',
+        birthDate: '',
+        languages: [],
         emergencyContact: '',
         address: '',
         modelId: 'none',
@@ -109,7 +113,8 @@ function reducer(state: State, action: any): State {
         fullName: action.payload.full_name || '',
         mobileNumber: action.payload.mobile_number || '',
         gender: action.payload.gender || 'Male',
-        age: action.payload.age ? action.payload.age.toString() : '',
+        birthDate: action.payload.date_of_birth ?? '',
+        languages: action.payload.languages_spoken ?? [],
         emergencyContact: action.payload.emergency_contact || '',
         address: action.payload.address || '',
         modelId: action.payload.model_id || 'none',
@@ -204,7 +209,8 @@ export function useVolunteersState() {
         full_name: state.fullName,
         mobile_number: state.mobileNumber,
         gender: state.gender,
-        age: state.age ? parseInt(state.age) : null,
+        date_of_birth: state.birthDate,
+        languages_spoken: state.languages,
         emergency_contact: state.emergencyContact,
         address: state.address,
         model_id: state.modelId === 'none' ? null : state.modelId,
@@ -244,7 +250,8 @@ export function useVolunteersState() {
         full_name: state.fullName,
         mobile_number: state.mobileNumber,
         gender: state.gender,
-        age: state.age ? parseInt(state.age) : null,
+        date_of_birth: state.birthDate || null,
+        languages_spoken: state.languages,
         emergency_contact: state.emergencyContact,
         address: state.address,
         model_id: state.modelId === 'none' ? null : state.modelId,

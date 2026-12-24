@@ -8,7 +8,10 @@ import {
   enrollVolunteersAction,
   removeEnrollmentAction
 } from '../../server/actions/sessions'
-import { createClient } from '@/lib/supabase/server'
+import { checkAuth, createClient } from '@/lib/supabase/server'
+import { adminClient } from '@/lib/offline/server'
+
+vi.mock('@/lib/offline/server', () => ({ adminClient: vi.fn() }))
 
 describe('Session Actions', () => {
   let mockSupabase: any
@@ -62,6 +65,24 @@ describe('Session Actions', () => {
 
     const result = await getSessionEnrollmentsAction('1')
     expect(result.data).toBeDefined()
+  })
+
+  it('gives lecturers the existing enrollment projection without selecting private registration fields', async () => {
+    vi.mocked(checkAuth).mockResolvedValueOnce({ user: { app_metadata: { role: 'LECTURER' } } })
+    vi.mocked(adminClient).mockReturnValueOnce(mockSupabase)
+    mockSupabase.eq.mockResolvedValueOnce({ data: [], error: null })
+
+    await expect(getSessionEnrollmentsAction('1')).resolves.toEqual({ data: [] })
+    expect(adminClient).toHaveBeenCalledOnce()
+    expect(mockSupabase.select).toHaveBeenCalledWith(expect.stringContaining('volunteer:volunteer_id ( id, snk_id, full_name, mobile_number, photo_url )'))
+    expect(mockSupabase.eq).toHaveBeenCalledWith('session_id', '1')
+  })
+
+  it('denies enrollment access to a signed-in user without a staff role', async () => {
+    vi.mocked(checkAuth).mockResolvedValueOnce({ user: { app_metadata: {}, user_metadata: { role: 'LECTURER' } } })
+    await expect(getSessionEnrollmentsAction('1')).rejects.toThrow('Unauthorized')
+    expect(adminClient).not.toHaveBeenCalled()
+    expect(mockSupabase.from).not.toHaveBeenCalled()
   })
 
   it('should enroll volunteers', async () => {

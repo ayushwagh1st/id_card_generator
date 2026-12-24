@@ -133,7 +133,11 @@ function VolunteersWorkspace() {
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-zinc-300" />
-                    Age
+                    Date of Birth
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-zinc-300" />
+                    Languages Spoken
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-zinc-300" />
@@ -175,7 +179,8 @@ function VolunteersWorkspace() {
         fullName={state.fullName}
         mobileNumber={state.mobileNumber}
         gender={state.gender}
-        age={state.age}
+        birthDate={state.birthDate}
+        languages={state.languages}
         emergencyContact={state.emergencyContact}
         address={state.address}
         modelId={state.modelId}

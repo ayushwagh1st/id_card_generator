@@ -1,16 +1,41 @@
 import { z } from 'zod'
+import { getEventDate, volunteerLanguages } from '@/lib/volunteer-registration'
 
-export const volunteerSchema = z.object({
+const birthDateSchema = z.iso.date('Enter a valid date of birth in YYYY-MM-DD format.')
+  .refine(date => date >= '0001-01-01', 'Enter a valid date of birth.')
+  .refine(date => date <= getEventDate(), 'Date of birth cannot be in the future.')
+
+export const volunteerRegistrationDetailsSchema = z.object({
+  date_of_birth: birthDateSchema.nullish(),
+  languages_spoken: z.array(z.enum(volunteerLanguages, 'Choose Hindi, Marathi, or English.'))
+    .transform(languages => [...new Set(languages)])
+    .optional(),
+})
+
+export const volunteerSchema = volunteerRegistrationDetailsSchema.extend({
   full_name: z.string().min(2, "Name must be at least 2 characters"),
   mobile_number: z.string().min(10, "Mobile number must be at least 10 digits"),
   model_id: z.uuid("Invalid model selection").optional().nullable(),
   photo_url: z.url().optional().nullable(),
-  status: z.enum(['Pending', 'Approved', 'Rejected']).optional().default('Pending'),
-  accommodation: z.boolean().optional().default(false),
+  status: z.enum(['Pending', 'Approved', 'Rejected']).optional(),
+  accommodation: z.boolean().optional(),
   emergency_contact: z.string().optional().nullable(),
+  gender: z.string().optional().nullable(),
+  address: z.string().optional().nullable(),
   branch: z.string().optional().nullable(),
   snk_id: z.string().optional().nullable(),
-  role: z.string().optional().nullable()
+  role: z.string().optional().nullable(),
+  designation: z.string().optional().nullable(),
+  remarks: z.string().optional().nullable(),
+})
+
+const volunteerInsertSchema = volunteerSchema.extend({
+  status: volunteerSchema.shape.status.default('Pending'),
+  accommodation: volunteerSchema.shape.accommodation.default(false),
+})
+
+export const newVolunteerSchema = volunteerInsertSchema.extend({
+  date_of_birth: birthDateSchema,
 })
 
 export const sessionSchema = z.object({
@@ -34,7 +59,9 @@ export const lecturerSchema = z.object({
   status: z.enum(['Active', 'Inactive']).optional().default('Active')
 })
 
-export const bulkImportVolunteerSchema = z.array(volunteerSchema)
+export const bulkImportVolunteerSchema = z.array(volunteerInsertSchema.extend({
+  age: z.number().int().nonnegative().nullish(),
+}))
 
 export const modelHeadSchema = z.object({
   fullName: z.string().min(2, "Full Name must be at least 2 characters"),
