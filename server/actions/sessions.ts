@@ -6,6 +6,7 @@ import { headers } from 'next/headers'
 import { logActivityAction } from './activity'
 import { sessionSchema } from '@/lib/validations'
 import { checkRateLimit } from '@/lib/rate-limit'
+import { adminClient } from '@/lib/offline/server'
 
 // Session CRUD
 export async function getSessionsAction(
@@ -121,8 +122,13 @@ export async function deleteSessionAction(id: string) {
 
 // Session Enrollment (Volunteer Assignment)
 export async function getSessionEnrollmentsAction(sessionId: string) {
-  await checkAuth();
-  const supabase = await createClient()
+  const { user } = await checkAuth()
+  const role = user.app_metadata?.role
+  if (role !== 'SUPER_ADMIN' && role !== 'MODEL_HEAD' && role !== 'LECTURER') {
+    throw new Error('Unauthorized')
+  }
+  // Lecturers can see the enrollment projection without having access to volunteer records.
+  const supabase = role === 'LECTURER' ? adminClient() : await createClient()
 
   const { data, error } = await supabase
     .from('volunteer_sessions')

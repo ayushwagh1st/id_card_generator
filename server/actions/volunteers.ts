@@ -4,7 +4,7 @@ import { createClient, checkAuth } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { cookies, headers } from 'next/headers'
 import { logActivityAction } from './activity'
-import { volunteerSchema, bulkImportVolunteerSchema } from '@/lib/validations'
+import { newVolunteerSchema, volunteerSchema, bulkImportVolunteerSchema } from '@/lib/validations'
 import { checkRateLimit } from '@/lib/rate-limit'
 
 export async function getVolunteersAction(
@@ -89,8 +89,8 @@ export async function addVolunteerAction(formData: any) {
   const rateLimit = await checkRateLimit(`add_vol_${ip}`, 10, 60000)
   if (!rateLimit.success) return { error: 'Too many requests. Please try again later.' }
 
-  const parsed = volunteerSchema.safeParse(formData)
-  if (!parsed.success) return { error: 'Invalid input data', details: parsed.error.flatten().fieldErrors }
+  const parsed = newVolunteerSchema.safeParse(formData)
+  if (!parsed.success) return { error: parsed.error.issues[0].message, details: parsed.error.flatten().fieldErrors }
 
   const supabase = await createClient()
   // Insert
@@ -104,7 +104,7 @@ export async function addVolunteerAction(formData: any) {
   revalidatePath('/admin/volunteers')
   revalidatePath('/head/volunteers')
   
-  await logActivityAction('CREATE_VOLUNTEER', `Volunteer: ${formData.full_name}`, formData)
+  await logActivityAction('CREATE_VOLUNTEER', `Volunteer: ${formData.full_name}`, { ...formData, date_of_birth: undefined })
   
   return { success: true, data }
 }
@@ -116,7 +116,7 @@ export async function updateVolunteerAction(id: string, formData: any) {
   if (!rateLimit.success) return { error: 'Too many requests. Please try again later.' }
 
   const parsed = volunteerSchema.partial().safeParse(formData)
-  if (!parsed.success) return { error: 'Invalid input data', details: parsed.error.flatten().fieldErrors }
+  if (!parsed.success) return { error: parsed.error.issues[0].message, details: parsed.error.flatten().fieldErrors }
 
   const supabase = await createClient()
 
@@ -128,7 +128,7 @@ export async function updateVolunteerAction(id: string, formData: any) {
   }
   
   const volName = formData.full_name || id
-  await logActivityAction('UPDATE_VOLUNTEER', `Volunteer: ${volName}`, formData)
+  await logActivityAction('UPDATE_VOLUNTEER', `Volunteer: ${volName}`, { ...formData, date_of_birth: undefined })
 
   revalidatePath('/admin/volunteers')
   revalidatePath('/head/volunteers')

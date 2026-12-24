@@ -68,6 +68,27 @@ describe('Report Actions', () => {
     expect(minorStat?.value).toBe(1)
   })
 
+  it('counts minors by birth date using the event day and retains the legacy age fallback', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-22T19:00:00Z'))
+      mockSupabase.order.mockResolvedValueOnce({
+        data: [
+          { date_of_birth: '2008-12-24' },
+          { date_of_birth: '2008-12-23', age: 17 },
+          { age: 17 },
+          {},
+        ],
+        error: null,
+      })
+
+      const result = await getVolunteerReportData()
+      expect(result.stats?.find(stat => stat.label === 'Minors (Under 18)')?.value).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('should get session report data with capacity metrics', async () => {
     mockSupabase.select.mockReturnThis()
     mockSupabase.order.mockResolvedValueOnce({

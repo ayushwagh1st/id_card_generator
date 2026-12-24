@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AnimatedLoader } from '@/components/ui/animated-loader'
 import ImageCropperDialog from '@/components/volunteers/ImageCropperDialog'
 import { formatModelLabel } from '@/lib/formatters'
+import { VolunteerRegistrationFields } from '@/components/volunteers/VolunteerRegistrationFields'
+import type { VolunteerLanguage } from '@/lib/volunteer-registration'
 
 interface VolunteersModalsProps {
   // Common
@@ -29,7 +31,8 @@ interface VolunteersModalsProps {
   fullName: string
   mobileNumber: string
   gender: string
-  age: string
+  birthDate: string
+  languages: VolunteerLanguage[]
   emergencyContact: string
   address: string
   modelId: string
@@ -58,7 +61,8 @@ export function VolunteersModals({
   fullName,
   mobileNumber,
   gender,
-  age,
+  birthDate,
+  languages,
   emergencyContact,
   address,
   modelId,
@@ -102,7 +106,7 @@ export function VolunteersModals({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1">
                 <Label htmlFor="volunteer-gender" className="text-[11px] font-bold text-muted-foreground uppercase">Gender *</Label>
                 <Select value={gender} onValueChange={(val) => onFieldChange('gender', val || 'Male')} required>
@@ -113,10 +117,6 @@ export function VolunteersModals({
                     <SelectItem value="Other">Other</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="volunteer-age" className="text-[11px] font-bold text-muted-foreground uppercase">Age *</Label>
-                <Input id="volunteer-age" type="number" value={age} onChange={e => onFieldChange('age', e.target.value)} required />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="volunteer-role" className="text-[11px] font-bold text-muted-foreground uppercase">Seva/Role</Label>
@@ -131,6 +131,13 @@ export function VolunteersModals({
               </div>
             </div>
 
+            <VolunteerRegistrationFields
+              birthDate={birthDate}
+              languages={languages}
+              onBirthDateChange={value => onFieldChange('birthDate', value)}
+              onLanguagesChange={value => onFieldChange('languages', value)}
+              birthDateRequired
+            />
             </fieldset><fieldset className="volunteer-form-section"><legend>Assignment</legend>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1">
@@ -222,7 +229,7 @@ export function VolunteersModals({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1">
                 <Label htmlFor="edit-volunteer-gender" className="text-[11px] font-bold text-muted-foreground uppercase">Gender *</Label>
                 <Select value={gender} onValueChange={(val) => onFieldChange('gender', val || 'Male')} required>
@@ -233,10 +240,6 @@ export function VolunteersModals({
                     <SelectItem value="Other">Other</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="edit-volunteer-age" className="text-[11px] font-bold text-muted-foreground uppercase">Age *</Label>
-                <Input id="edit-volunteer-age" type="number" value={age} onChange={e => onFieldChange('age', e.target.value)} required />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="edit-volunteer-role" className="text-[11px] font-bold text-muted-foreground uppercase">Seva/Role</Label>
@@ -251,6 +254,12 @@ export function VolunteersModals({
               </div>
             </div>
 
+            <VolunteerRegistrationFields
+              birthDate={birthDate}
+              languages={languages}
+              onBirthDateChange={value => onFieldChange('birthDate', value)}
+              onLanguagesChange={value => onFieldChange('languages', value)}
+            />
             </fieldset><fieldset className="volunteer-form-section"><legend>Assignment</legend>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1">
