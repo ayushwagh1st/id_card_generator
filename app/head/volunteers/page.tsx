@@ -258,7 +258,7 @@ export default function HeadVolunteersPage() {
           <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4 text-primary">
             <Users className="w-6 h-6" />
           </div>
-          <h3 className="text-lg font-bold text-foreground">No Supervised Models Assigned</h3>
+          <h3 data-head-walkthrough={state.loading ? undefined : 'unassigned'} tabIndex={-1} className="text-lg font-bold text-foreground">No Supervised Models Assigned</h3>
           <p className="text-sm text-muted-foreground mt-2 max-w-sm mx-auto">
             You are not currently linked as head of any Samagam model. Contact the Super Admin to assign models to your profile.
           </p>
@@ -296,7 +296,7 @@ export default function HeadVolunteersPage() {
 
                 {/* Status Filter */}
                 <Select value={state.filterStatus} onValueChange={(val) => dispatch({ type: 'SET_STATE', field: 'filterStatus', payload: val || 'all' })}>
-                  <SelectTrigger aria-label="Filter volunteers by status" className="w-full sm:w-36 bg-card border-primary/10 rounded-xl">
+                  <SelectTrigger data-head-walkthrough="approvals" aria-label="Filter volunteers by status" className="w-full sm:w-36 bg-card border-primary/10 rounded-xl">
                     <SelectValue placeholder="All Statuses" />
                   </SelectTrigger>
                   <SelectContent>
@@ -314,6 +314,7 @@ export default function HeadVolunteersPage() {
                 {/* Add Trigger */}
                 <Dialog open={state.isAddOpen} onOpenChange={(val) => dispatch({ type: 'SET_STATE', field: 'isAddOpen', payload: val })}>
                   <DialogTrigger render={<Button
+                      data-head-walkthrough="registration"
                       className="w-full sm:w-auto px-5 gap-2"
                       onClick={() => {
                         dispatch({ type: 'RESET_FORM' });

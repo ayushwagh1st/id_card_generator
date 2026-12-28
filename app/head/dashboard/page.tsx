@@ -109,7 +109,7 @@ export default function HeadDashboardPage() {
               <Database className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-bold text-base text-slate-900 dark:text-white tracking-tight">Your exhibition models</h2>
+              <h2 data-head-walkthrough="assignments" tabIndex={-1} className="font-bold text-base text-slate-900 dark:text-white tracking-tight">Your exhibition models</h2>
               <p className="text-xs text-slate-400">Exhibition sectors assigned to your supervisor credentials</p>
             </div>
           </div>
