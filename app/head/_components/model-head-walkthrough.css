@@ -1,15 +1,15 @@
 .driver-popover.model-head-walkthrough {
-  --walkthrough-yellow: #ffdf48;
   box-sizing: border-box;
   min-width: 0;
   width: min(23rem, calc(100vw - 1.5rem));
   max-width: none;
   padding: 1rem;
-  border-radius: 8px;
-  background: var(--walkthrough-yellow);
-  color: #17130b;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--popover);
+  color: var(--popover-foreground);
   font-family: inherit;
-  box-shadow: 0 10px 32px rgb(0 0 0 / .3);
+  box-shadow: 0 12px 36px rgb(10 22 31 / .14);
 }
 
 .model-head-walkthrough .driver-popover-title {
@@ -37,29 +37,41 @@
   text-align: start;
 }
 
-.model-head-walkthrough .driver-popover-progress-text { color: #4d3c0a; }
+.model-head-walkthrough .driver-popover-progress-text { color: var(--muted-foreground); }
 .model-head-walkthrough .driver-popover-navigation-btns { justify-content: space-between; gap: .5rem; }
 
 .model-head-walkthrough .driver-popover-footer-btn {
   flex: 1;
   min-height: 44px;
   padding: .5rem;
-  border: 1px solid #17130b;
-  border-radius: 7px;
-  background: #17130b;
-  color: #fff;
+  border: 1px solid var(--input);
+  border-radius: 5px;
+  background: var(--popover);
+  color: var(--popover-foreground);
   font-size: .875rem;
   font-weight: 600;
   text-align: center;
   text-shadow: none;
 }
 
-.model-head-walkthrough .driver-popover-navigation-btns button + button { margin-inline-start: 0; }
-.model-head-walkthrough .driver-popover-footer-btn:not(.driver-popover-btn-disabled):hover { background: #342b14; }
-.model-head-walkthrough .driver-popover-close-btn { width: 44px; height: 44px; color: #4d3c0a; }
-.model-head-walkthrough button:focus-visible { outline: 2px solid #17130b; outline-offset: 3px; }
+.model-head-walkthrough .driver-popover-next-btn {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
 
-.model-head-walkthrough .driver-popover-arrow-side-left { border-left-color: var(--walkthrough-yellow); }
-.model-head-walkthrough .driver-popover-arrow-side-right { border-right-color: var(--walkthrough-yellow); }
-.model-head-walkthrough .driver-popover-arrow-side-top { border-top-color: var(--walkthrough-yellow); }
-.model-head-walkthrough .driver-popover-arrow-side-bottom { border-bottom-color: var(--walkthrough-yellow); }
+.model-head-walkthrough .driver-popover-navigation-btns button + button { margin-inline-start: 0; }
+.model-head-walkthrough .driver-popover-prev-btn:not(.driver-popover-btn-disabled):hover { background: var(--muted); }
+.model-head-walkthrough .driver-popover-next-btn:hover { background: color-mix(in srgb, var(--primary) 88%, var(--foreground)); }
+.model-head-walkthrough .driver-popover-close-btn { width: 44px; height: 44px; color: var(--muted-foreground); }
+.model-head-walkthrough .driver-popover-close-btn:is(:hover, :focus-visible) { color: var(--popover-foreground); }
+.model-head-walkthrough button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+
+.model-head-walkthrough .driver-popover-arrow-side-left { border-left-color: var(--popover); }
+.model-head-walkthrough .driver-popover-arrow-side-right { border-right-color: var(--popover); }
+.model-head-walkthrough .driver-popover-arrow-side-top { border-top-color: var(--popover); }
+.model-head-walkthrough .driver-popover-arrow-side-bottom { border-bottom-color: var(--popover); }
+
+@media (forced-colors: active) {
+  .model-head-walkthrough button:focus-visible { outline-color: Highlight; }
+}
