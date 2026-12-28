@@ -76,6 +76,17 @@ export async function sendRegistrationEmail({
   try {
     const signInUrl = await createOnboardingLink(accountId, email, websiteUrl);
     const html = await render(RegistrationEmail({ loginId, loginPass, websiteUrl, signInUrl, role, name }));
+    const loginUrl = new URL('/login', websiteUrl).href;
+    const text = [
+      `Hello ${name},`,
+      `Your ${role} account for the Bal Pradarshani Volunteer & ID portal is ready.`,
+      signInUrl
+        ? `Sign in with a one-time link: ${signInUrl}\nConfirm your sign-in on the portal. If the link expires, use the credentials below.`
+        : `Sign in to the portal: ${loginUrl}`,
+      `Login ID: ${loginId}\nTemporary password: ${loginPass}`,
+      ...(signInUrl ? [`Sign in with your ID and password: ${loginUrl}`] : []),
+      `For help or if you weren't expecting this email, contact the organizing team: ${new URL('/support', websiteUrl).href}`,
+    ].join('\n\n');
 
     return await withRetry(async () => {
       const { data, error } = await resend.emails.send({
@@ -83,6 +94,7 @@ export async function sendRegistrationEmail({
         to: [email],
         subject: 'Welcome to Bal Pradarshani – Your Account is Ready',
         html,
+        text,
       }, { idempotencyKey: `registration-email/${accountId}` });
 
       if (error) throw new Error(error.message);
